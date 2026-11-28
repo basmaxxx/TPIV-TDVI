@@ -1,0 +1,13 @@
+{
+  "path": "../data/productos",
+  "train": "images/train",
+  "val": "images/val",
+  "test": "images/test",
+  "names": [
+    "REEMPLAZAR_producto_0",
+    "REEMPLAZAR_producto_1",
+    "REEMPLAZAR_producto_2",
+    "REEMPLAZAR_producto_3",
+    "REEMPLAZAR_producto_4"
+  ]
+}

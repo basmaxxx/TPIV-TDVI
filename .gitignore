@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+outputs/
+runs/
+*.pt
+data/*
+!data/README.md
+configs/dataset.json
+configs/prices.json

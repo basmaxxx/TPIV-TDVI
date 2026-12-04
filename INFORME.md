@@ -1,62 +1,54 @@
 # TP4 - Caja autónoma de supermercado
 
-Estado: implementación preparada. Pendientes el dataset propio, el video, los entrenamientos y los resultados reales.
+**Integrantes:** [completar]
 
-Integrantes: **[completar los tres nombres]**. Dataset anotado: **[agregar enlace accesible]**.
+**Dataset anotado:** [completar con el link de Roboflow]
 
-## Problema y datos
+El código y los resultados están en `tp4.ipynb`, y el dataset en formato YOLO en la carpeta `dataset`.
 
-El objetivo es detectar productos y distinguir su marca y variante para simular el registro de una compra. Cada producto se identifica mediante una clase específica y una caja delimitadora. La cámara debe observar una disposición similar a una cinta de supermercado.
+## Dataset
 
-Completar la lista de 5 a 10 productos, el procedimiento de captura, la herramienta de anotación y las cantidades de imágenes y objetos por clase. `dataset_audit.json` genera las cantidades una vez incorporados los datos.
+Elegimos ocho productos: avena Quaker Tradicional, puré de tomate Marolio, vino Omnium Cabernet Sauvignon, cerveza Imperial Golden, fideos Don Vicente tirabuzón, puré de tomate De la Huerta, fideos Matarazzo tirabuzón y cerveza Corona. Incluimos tres pares de variantes del mismo tipo de producto: dos purés de tomate, dos cervezas en botella de vidrio y dos paquetes de fideos tirabuzón.
 
-Separar train, validación y test por sesión de captura o secuencia de video antes de generar aumentos. No repartir frames vecinos entre conjuntos. Incluir rotaciones, cambios de iluminación, deformaciones leves y oclusiones parciales. Eliminar fotos repetidas y revisar las anotaciones; el control automático de duplicados no detecta todas las imágenes similares.
+Tomamos 58 fotos en dos sesiones, sobre una mesa de madera y sobre un mantel oscuro, simulando la cinta de la caja. Incluimos fotos de cada producto rotado, acostado, desde distintos ángulos y de ambos lados del envase, y escenas con varios productos, oclusiones parciales e iluminación natural variable. Anotamos 125 cajas: las marcamos de forma aproximada, las ajustamos al borde del producto con SAM 2 y revisamos todas a mano.
 
-## Baseline sin adaptación
+Separamos las particiones por escena, para que fotos casi iguales no queden en conjuntos distintos: entrenamiento tiene 45 imágenes y 76 objetos, validación 6 imágenes y 21 objetos y test 7 imágenes y 28 objetos.
 
-Se utiliza YOLO26n preentrenado en COCO, como en la práctica 20. Se guardan sus predicciones originales y ejemplos visuales sobre validación. Sus clases genéricas se analizan cualitativamente: sus índices no corresponden a las clases específicas de nuestros productos y no deben compararse como si fueran los mismos IDs.
+## Línea de base
 
-**Pendiente:** describir qué productos localiza, qué clases genéricas asigna y qué marcas o variantes no distingue. Incluir ejemplos reales; no afirmar resultados antes de ejecutar el baseline.
+YOLO26n preentrenado en COCO localizó 51 de los 125 productos, siempre con clases genéricas: las cervezas y el vino como `bottle`, las cajas y los purés como `book`. Los paquetes de fideos casi nunca se detectan. El modelo no distingue marcas ni variantes, por lo que no sirve para cobrar.
 
 ## Transfer learning
 
-Se comparan dos modelos nuevos inicializados desde los mismos pesos preentrenados, siguiendo la práctica 17:
+| Enfoque | Parámetros entrenables | Learning rate | Épocas | Minutos | mAP50 val | mAP50-95 val |
+|---|---:|---:|---:|---:|---:|---:|
+| Feature extraction | 274.664 | 0,001 | 35 | 5,2 | 0,561 | 0,492 |
+| Full fine-tuning | 2.537.288 | 0,0001 | 35 | 9,7 | 0,359 | 0,306 |
 
-| Enfoque | Parámetros que se ajustan | Learning rate inicial |
-| --- | --- | --- |
-| Feature extraction | Solo el módulo final de detección; extractor y capas intermedias congelados | 0,001 |
-| Full fine-tuning | Toda la red, salvo parámetros fijos internos de la arquitectura | 0,0001 |
+En feature extraction congelamos todas las capas salvo el módulo final `Detect`; en full fine-tuning entrenamos la red completa con una tasa de aprendizaje diez veces menor. Ambos tuvieron su mejor resultado en la época 20 y el early stopping los detuvo en la 35. Feature extraction fue mejor y tardó la mitad. En full fine-tuning la pérdida de clasificación baja mucho más lento. Creemos que influyen la salida nueva del módulo Detect, que aprende lento con esa tasa de aprendizaje, y las estadísticas de Batch Normalization, que se recalculan con lotes chicos de solo 45 imágenes. Elegimos feature extraction.
 
-Ultralytics adapta la salida de detección al número de clases indicado por el dataset. Se congela con `freeze` y se revisa qué parámetros quedaron entrenables. En feature extraction también se mantienen fijas las estadísticas BatchNorm del extractor.
+## Resultados en test
 
-Los valores iniciales están en `configs/experiment.json`: 50 épocas máximas, tamaño 640, batch 8, semilla 22 y AdamW. Se mantienen iguales la partición, los aumentos y el presupuesto máximo de épocas. Se selecciona el mejor checkpoint por validación. El early stopping puede producir diferentes cantidades efectivas de épocas, que deben informarse junto con el tiempo de entrenamiento.
+| mAP50 | mAP50-95 | Precisión | Recall | Carritos correctos | Unidades sin cobrar | Unidades cobradas de más |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0,451 | 0,384 | 0,41 | 0,43 | 0 de 7 | 13 | 14 |
 
-Son puntos de partida para experimentar. Optimizar learning rate, épocas, resolución, aumentos y umbral usando exclusivamente validación. Si se vuelve a entrenar, registrar otra ejecución y conservar la anterior. `experimento.json`, `parametros.json`, `args.yaml` y `results.csv` documentan cada entrenamiento.
+Precisión, recall y las métricas de carrito usan confianza 0,25 e IoU 0,5. Un carrito es correcto cuando el modelo cuenta exactamente las unidades de cada producto.
 
-## Evaluación espacial y de negocio
+El modelo reconoce los fideos Don Vicente en 4 de las 5 fotos donde aparecen, la avena en 3 de 5 y la Imperial en 2 de 3, incluso en escenas con seis productos superpuestos. En la mayoría de los errores la caja está bien ubicada pero la clase es incorrecta:
 
-Ultralytics calcula mAP50 y mAP50-95 usando confianza mínima 0,001 para conservar la curva de precisión y recall. Las métricas operativas se calculan por separado al umbral configurado, inicialmente 0,25. El emparejamiento usa misma clase, IoU mínimo 0,5 y asignación uno a uno por confianza.
+- La Corona, vista del lado de la etiqueta trasera, se predice como Imperial con confianza alta, y el vino visto desde arriba se predice como Corona o Imperial.
+- Los fideos Don Vicente se predicen como Matarazzo en una foto.
+- El puré De la Huerta, con solo 4 ejemplos de entrenamiento, nunca recibe su clase, y el Marolio apoyado sobre los fideos se predice como avena.
 
-Se reportan precisión, recall, F1, falsos positivos y falsos negativos. Para negocio, se comparan cantidades por producto en cada imagen: proporción de carritos exactamente correctos, unidades faltantes y sobrantes y error absoluto de conteo. Un carrito puede tener cantidades correctas con localizaciones incorrectas; por eso ambas familias de métricas se informan juntas.
+Además, el Matarazzo no se detecta en una foto movida y un teclado en el borde de una foto genera una predicción de vino.
 
-Con un catálogo real opcional en centavos se calcula el error absoluto del total simulado. Los precios de ejemplo son ficticios y deben reemplazarse. Una imagen representa un carrito independiente; esta evaluación no suma detecciones de frames sucesivos.
+En una primera versión del dataset, con seis productos y sin Matarazzo ni Corona, el mismo procedimiento alcanzó un mAP50 de 0,665 en test. Agregar variantes parecidas hace el problema más difícil.
 
-**Resultados pendientes:** incorporar la tabla generada por el notebook y las curvas de `results.png`. Elegir enfoque y umbral usando validación, luego evaluar el modelo seleccionado sobre test una vez fijadas esas decisiones. Conservar y reportar también el test de ambos enfoques si se decide compararlos al cierre, sin usarlo para nuevos ajustes.
+## Tracking
 
-## Aciertos y fallos
-
-Los ejemplos incluyen cajas reales en verde y predicciones en naranja. El notebook guarda imágenes con pocos y muchos errores. Revisar cada caso y distinguir confusión de variantes, localización incorrecta, falso positivo y producto no detectado. Relacionar los fallos con iluminación, tamaño, deformación u oclusión cuando las imágenes lo respalden.
-
-**Pendiente:** incluir al menos ejemplos reales de aciertos y fallos y explicar sus causas posibles, sin inferirlas solamente a partir de una métrica agregada.
-
-## Anexo experimental: tracking
-
-Se procesa un video propio con BoT-SORT o ByteTrack indicado explícitamente, como en la práctica 20. Se guardan las cajas, IDs, trayectorias, observaciones por frame y eventos al cruzar una línea. Cada ID se cuenta una vez tras al menos tres observaciones y un cruce en el sentido configurado. La clase del evento se decide acumulando evidencia del ID hasta el cruce.
-
-Esto simula el conteo y el total; no realiza cobros. Un objeto que recibe otro ID puede duplicarse, y un ID incorrectamente compartido puede perder un producto. No se garantiza identidad física solo por deduplicar IDs. Revisar manualmente continuidad, oclusiones, cambios de ID, productos perdidos y duplicados. El video del taller puede servir para revisar la mecánica; la evaluación del TP requiere los productos propios.
-
-**Pendiente:** agregar enlace al video propio, conteo manual de referencia, conteo del sistema, capturas y análisis cualitativo. La comparación entre ambos trackers es opcional.
+**Pendiente:** grabar el video de la cinta y ejecutar la sección 4 del notebook, que acopla el modelo a BoT-SORT y cuenta cada ID una vez al cruzar una línea.
 
 ## Conclusiones
 
-**Pendiente de los experimentos:** indicar cuál enfoque funciona mejor y con qué evidencia, el costo de los errores para una caja autónoma, las limitaciones de la muestra y qué mejora priorizar. No se dispone todavía de métricas para sostener una conclusión empírica.
+El transfer learning permite pasar de clases genéricas a reconocer la marca de varios productos con pocas fotos, y con tan pocos datos conviene congelar el extractor. El modelo todavía no alcanza para una caja autónoma: ningún carrito de test se cobró exactamente. El modelo ubica bien los productos pero confunde los que tienen envases parecidos, y el test tiene solo 7 imágenes. Lo primero que mejoraríamos es el dataset, con más fotos de las variantes que se confunden fotografiadas juntas y de ambos lados del envase.

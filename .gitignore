@@ -2,3 +2,4 @@ runs/
 *.pt
 .ipynb_checkpoints/
 *.cache
+para_colab/

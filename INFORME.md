@@ -2,97 +2,95 @@
 
 Integrantes: [completar]
 
-Dataset anotado: https://app.roboflow.com/agustins-workspace-m1naf/tp4-caja-autonoma-productos/4
+Dataset anotado: https://app.roboflow.com/agustins-workspace-m1naf/tp4-caja-autonoma-productos/5
 
-El código y los resultados están en tp4.ipynb, el dataset en formato YOLO en la carpeta dataset, el video de la cinta en video_cinta.mp4 y el video anotado con el tracking en video_tracking.mp4. El notebook se ejecutó en Google Colab con una GPU Tesla T4.
+El código y los resultados están en tp4.ipynb, el dataset en formato YOLO en la carpeta dataset, el video de la cinta en video_cinta.mp4 y el video con el tracking en video_tracking.mp4. El notebook lo corrimos en Google Colab con una GPU T4 y Ultralytics 8.4.227.
 
 ## Dataset
 
-Elegimos nueve productos: mate cocido Taragüí, mate cocido Nobleza Gaucha, mate cocido La Tranquera, arvejas La Campagnola, garbanzos La Campagnola, queso rallado Finlandia Chef 4 quesos, queso rallado Finlandia Chef mozzarella y parmesano, salsa pomarola Knorr y salsa pomarola Arcor. Incluimos variantes muy parecidas: tres cajas de mate cocido de distintas marcas, dos latas de la misma marca que solo cambian el contenido, dos bolsas de queso de la misma marca y dos salsas del mismo tipo.
+Elegimos nueve productos: mate cocido Taragüí, Nobleza Gaucha y La Tranquera, arvejas y garbanzos La Campagnola, queso rallado Finlandia Chef 4 quesos y mozzarella y parmesano, y pomarola Knorr y Arcor. Los elegimos parecidos a propósito (tres mate cocidos, dos latas de la misma marca, dos quesos iguales salvo la variante y dos pomarolas) para ver si el modelo distingue marca y variante.
 
-Tomamos 94 fotos sobre un fondo negro, simulando la cinta de la caja. Las primeras 40 muestran cada producto por separado, rotado, acostado, de frente, de espaldas y visto desde arriba; el resto son escenas con dos a nueve productos, con superposiciones y oclusiones parciales. Anotamos 225 cajas: las marcamos de forma aproximada, las ajustamos al borde del producto con SAM 2 y revisamos todas a mano. Cuando una lata aparece vista desde arriba solo se ve la tapa, que es igual en las dos latas, y la imagen no permite saber si son arvejas o garbanzos. En esos casos no asumimos ningún producto: anotamos la caja con una clase genérica, lata. Son 15 cajas, 13 en entrenamiento y 2 en validación; en test todas las latas muestran al menos parte de su etiqueta, por lo que esta clase no se evalúa en test. El modelo queda con diez clases: los nueve productos y lata.
+Sacamos 94 fotos sobre una tela negra que hace de cinta: 40 de un producto solo en distintas posiciones y 54 escenas de dos a nueve productos, varias con productos superpuestos o tapados en parte. Anotamos 225 cajas a mano, las ajustamos con SAM 2 y revisamos todo foto por foto. Cuando una lata se ve desde arriba solo se ve la tapa, que es igual en las arvejas y en los garbanzos, así que en esos casos no adivinamos: usamos una clase genérica, lata (15 cajas). En una caja real esa clase no se cobraría, sino que avisaría para que den vuelta la lata y recién ahí se identifique.
 
-En una implementación real, la clase lata no debería cobrarse como ningún producto. Lo razonable sería que genere un aviso en la caja para que el cliente o el cajero dé vuelta la lata, y que el sistema la cobre recién cuando pueda ver la etiqueta y reconocer cuál es. Así se evita cobrar un producto equivocado por adivinar.
+Muchas escenas son la misma combinación de productos reacomodada varias veces. Al principio las habíamos repartido entre los tres conjuntos, pero así test tenía fotos casi iguales a las de entrenamiento, así que dejamos cada serie entera en un solo conjunto. Las escenas grandes, de ocho o nueve productos, siempre tienen los mismos productos, así que esas sí quedan repartidas.
 
-Separamos las particiones por escena. Las fotos de un solo producto van a entrenamiento, y validación y test contienen escenas con varios productos, elegidas para que cada producto aparezca en los tres conjuntos.
+Todas las fotos tienen la misma luz y el enunciado pide iluminación variable. Como no podíamos sacar más fotos, a cada foto de entrenamiento le hicimos una copia con un filtro de color: más oscura, más clara, más cálida o más fría. Las copias están en Roboflow y las genera el notebook. No tenemos productos arrugados ni aplastados, que también pedía el enunciado.
 
-| Partición | Imágenes | Objetos |
+| Conjunto | Fotos | Cajas |
 |---|---:|---:|
-| Entrenamiento | 72 | 145 |
-| Validación | 11 | 40 |
-| Test | 11 | 40 |
+| Entrenamiento | 68 (más 68 copias con filtro) | 138 |
+| Validación | 13 | 39 |
+| Test | 13 | 48 |
 
-El producto con menos ejemplos es el queso mozzarella y parmesano: 9 en entrenamiento, 2 en validación y 2 en test. Los garbanzos quedan con 11, 1 y 3, porque varias de sus fotos vistas desde arriba pasaron a la clase lata.
+Algunas clases quedan con muy pocos ejemplos en validación y test (por ejemplo, una sola caja de queso mozzarella en validación y dos de Taragüí en test), así que cada error mueve bastante las métricas.
 
 ## Línea de base
 
-YOLO26n preentrenado en COCO localizó 41 de los 225 productos con IoU de al menos 0,5, siempre con clases genéricas: 33 de esas 41 localizaciones son book. Para este conteo cada predicción del modelo puede corresponder como máximo a un producto real: armamos los pares de caja real y predicción con IoU de al menos 0,5 y los asignamos de mayor a menor IoU, sin repetir ninguna de las dos. Dos predicciones distintas cuentan como dos detecciones aunque tengan la misma clase genérica. Las latas casi no se detectan (las arvejas 3 de 21 veces, como book; los garbanzos 2 de 15 y las latas vistas desde arriba 1 de 15, como cup) y el queso 4 quesos no se detecta nunca. El modelo no distingue marcas ni variantes, por lo que no sirve para cobrar.
+YOLO26n preentrenado en COCO, sin entrenar, encontró 41 de los 225 productos con IoU de al menos 0,5 (4 de 48 en test), siempre con clases genéricas: 33 de esas 41 son book. Cada predicción cuenta para un solo producto. Las latas casi no las detecta y el queso 4 quesos nunca. No distingue marcas ni variantes, así que no sirve para cobrar.
 
-## Transfer learning
+## Entrenamiento
 
-Todas las decisiones las tomamos con el mAP50-95 de validación, sin mirar test.
+Usamos YOLO26n con imágenes de 640 píxeles, lotes de 8 y hasta 50 épocas, con early stopping a las 15 épocas sin mejora. Ultralytics por defecto acumula gradientes hasta juntar 64 imágenes antes de actualizar los pesos, lo que con tan pocas fotos daba una o dos actualizaciones por época, así que pusimos nbs igual al lote. Todas las elecciones las hicimos con el mAP50-95 de validación.
 
 | Entrenamiento | Parámetros entrenables | Learning rate | Épocas | Minutos | mAP50 val | mAP50-95 val |
 |---|---:|---:|---:|---:|---:|---:|
-| Feature extraction, solo Detect | 275.636 | 0,001 | 50 | 1,7 | 0,451 | 0,422 |
-| Feature extraction, backbone congelado | 1.172.788 | 0,0003 | 50 | 1,9 | 0,537 | 0,509 |
-| Feature extraction, backbone congelado | 1.172.788 | 0,001 | 50 | 1,9 | 0,712 | 0,636 |
-| Feature extraction, backbone congelado | 1.172.788 | 0,003 | 50 | 1,9 | 0,752 | 0,637 |
-| Feature extraction, backbone congelado | 1.172.788 | 0,01 | 18 | 0,7 | 0,098 | 0,089 |
-| Backbone congelado + cosine annealing | 1.172.788 | 0,003 | 50 | 1,9 | 0,788 | 0,688 |
-| Backbone congelado + rotaciones | 1.172.788 | 0,003 | 50 | 1,9 | 0,799 | 0,603 |
-| Primeras 5 capas congeladas | 2.463.412 | 0,003 | 50 | 2,0 | 0,841 | 0,701 |
-| Primeras 6 capas congeladas | 2.315.700 | 0,003 | 50 | 2,0 | 0,805 | 0,678 |
-| Primeras 8 capas congeladas | 1.933.236 | 0,003 | 50 | 2,0 | 0,897 | 0,741 |
-| Primeras 10 capas congeladas | 1.422.516 | 0,003 | 50 | 1,9 | 0,825 | 0,700 |
-| Primeras 8 capas congeladas, hasta 100 épocas | 1.933.236 | 0,003 | 86 | 3,4 | 0,957 | 0,820 |
-| Full fine-tuning desde COCO | 2.538.260 | 0,0001 | 100 | 4,3 | 0,694 | 0,657 |
-| Full fine-tuning en dos etapas | 2.538.260 | 0,0001 | 17 | 0,7 | 0,978 | 0,817 |
-| Full fine-tuning en dos etapas, Batch Normalization fija | 2.538.260 | 0,0001 | 16 | 0,7 | 0,957 | 0,820 |
+| Feature extraction, solo Detect | 275.636 | 0,001 | 43 | 3,1 | 0,691 | 0,564 |
+| Feature extraction, backbone congelado | 1.172.788 | 0,0003 | 43 | 3,3 | 0,861 | 0,798 |
+| Feature extraction, backbone congelado | 1.172.788 | 0,001 | 50 | 3,8 | 0,900 | 0,779 |
+| Feature extraction, backbone congelado | 1.172.788 | 0,003 | 50 | 3,9 | 0,881 | 0,769 |
+| Feature extraction, backbone congelado | 1.172.788 | 0,01 | 50 | 3,9 | 0,907 | 0,767 |
+| Backbone congelado + cosine annealing | 1.172.788 | 0,0003 | 50 | 3,8 | 0,893 | 0,837 |
+| Backbone congelado + rotaciones | 1.172.788 | 0,0003 | 50 | 3,8 | 0,825 | 0,680 |
+| Primeras 5 capas congeladas | 2.463.412 | 0,0003 | 44 | 3,5 | 0,878 | 0,803 |
+| Primeras 6 capas congeladas | 2.315.700 | 0,0003 | 42 | 3,4 | 0,876 | 0,814 |
+| Primeras 8 capas congeladas | 1.933.236 | 0,0003 | 50 | 3,9 | 0,898 | 0,839 |
+| Primeras 10 capas congeladas | 1.422.516 | 0,0003 | 37 | 2,9 | 0,883 | 0,842 |
+| Primeras 10 capas congeladas, hasta 100 épocas | 1.422.516 | 0,0003 | 84 | 6,6 | 0,886 | 0,836 |
+| Full fine-tuning desde COCO | 2.538.260 | 0,0001 | 100 | 8,4 | 0,854 | 0,816 |
+| Full fine-tuning en dos etapas | 2.538.260 | 0,0001 | 16 | 1,3 | 0,843 | 0,799 |
+| Full fine-tuning en dos etapas, Batch Normalization fija | 2.538.260 | 0,0001 | 50 | 4,1 | 0,897 | 0,864 |
 
-- Qué capas congelar: en feature extraction probamos congelar todo salvo el módulo final Detect y congelar solo el backbone (capas 0 a 10), entrenando el cuello y Detect. Congelar solo el backbone subió el mAP50-95 de 0,422 a 0,636: el backbone conserva las características generales aprendidas en COCO y el cuello aprende a combinarlas para reconocer cada envase.
-- Tasa de aprendizaje: en la búsqueda en grilla 0,001 y 0,003 empataron (0,636 y 0,637); el código elige la de mayor valor, 0,003, aunque con 11 imágenes de validación esa diferencia no es significativa. Con 0,0003 aprende demasiado lento y con 0,01 los pasos son demasiado grandes y el entrenamiento se corta en la época 18.
-- Scheduler y augmentation: cosine annealing subió el resultado de 0,637 a 0,688, pero no lo combinamos con las pruebas siguientes, que usan el scheduler lineal; queda como la primera mejora a probar. Las rotaciones bajaron el resultado a 0,603, porque las cajas rotadas quedan más grandes que el producto y en nuestras fotos los productos ya aparecen girados.
-- Cuántas capas del backbone congelar: congelar menos capas mejoró en todos los casos respecto del backbone completo (0,637). La mejor opción fue congelar las primeras 8 capas (0,741), que deja entrenar los últimos tres bloques del backbone para adaptarse a los logos y envases. Con 5, 6 y 10 capas el resultado quedó entre 0,678 y 0,701.
-- Entrenamiento más largo: con 8 capas congeladas el mejor valor aparecía en la última época de 50, así que el modelo todavía estaba aprendiendo. Con hasta 100 épocas el mAP50-95 subió de 0,741 a 0,820 (mejor época 56, early stopping en la 86) y la precisión de validación de 0,59 a 0,81. Además, con más épocas la tasa de aprendizaje baja más despacio, porque Ultralytics la reduce de forma lineal a lo largo de todo el entrenamiento.
-- Full fine-tuning desde COCO: con una tasa de aprendizaje de 0,0001 sube de forma sostenida hasta la época 73, pero llega solo a 0,657 y queda lejos de feature extraction.
-- Full fine-tuning en dos etapas: partimos del mejor feature extraction (0,820) y descongelamos toda la red. Si Batch Normalization actualiza sus estadísticas con nuestros lotes de 8 imágenes, el resultado cae hasta 0,586 en la época 5 y no se recupera. Con las estadísticas fijas la caída es mucho menor, hasta cerca de 0,70, y el modelo vuelve a 0,81, pero no supera el punto de partida. Esto indica que gran parte de la caída venía de Batch Normalization.
+Las pruebas que congelan 5, 6, 8 y 10 capas usan cosine annealing.
 
-Elegimos el feature extraction con las primeras 8 capas congeladas y entrenamiento largo: la segunda etapa con Batch Normalization fija empata con él (su mejor punto es la primera época, casi igual a los pesos de partida) y es más compleja. Como comparamos quince entrenamientos con las mismas 11 imágenes de validación, su resultado en validación probablemente sobrestima el rendimiento real.
+- Qué capas congelar: entrenar el cuello además de Detect subió de 0,564 a 0,779 con la misma tasa.
+- Tasa de aprendizaje: ganó 0,0003, pero las cuatro quedaron entre 0,767 y 0,798, y con 13 fotos de validación esa diferencia no es muy confiable.
+- Scheduler y augmentation: cosine annealing subió de 0,798 a 0,837 y lo dejamos para lo que sigue. Las rotaciones bajaron a 0,680, porque la caja rotada queda más grande que el producto y los productos ya aparecen girados en las fotos.
+- Fine-tuning parcial: congelar 8 o 10 capas dio casi lo mismo que el backbone entero con cosine annealing (0,839 y 0,842 contra 0,837), y congelar 5 o 6 un poco menos. Entrenar con hasta 100 épocas no mejoró, porque con 50 el early stopping ya cortaba en la época 37.
+- Full fine-tuning: desde COCO llegó a 0,816 y todavía subía despacio al final. En dos etapas, partiendo de las 10 capas congeladas, si Batch Normalization actualiza sus estadísticas el modelo cae enseguida (0,670 en la época 7) y no se recupera. Con las estadísticas fijas también baja al principio, pero después sube hasta 0,864.
+
+Elegimos el fine-tuning en dos etapas con Batch Normalization fija. Como lo elegimos entre quince entrenamientos con las mismas fotos de validación, su valor de validación probablemente es algo optimista.
 
 ## Resultados en test
 
-| Modelo | mAP50 | mAP50-95 | Precisión | Recall | F1 | Carritos con la cantidad correcta | Carritos bien clasificados | Unidades sin cobrar | Unidades cobradas de más |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Primeras 8 capas congeladas, hasta 100 épocas | 0,930 | 0,809 | 0,80 | 0,90 | 0,85 | 7 de 11 | 5 de 11 | 4 | 9 |
+| Fotos de test | mAP50 | mAP50-95 | Precisión | Recall | F1 | Carritos con la cantidad correcta | Carritos bien clasificados | Unidades sin cobrar | Unidades cobradas de más | Avisos de lata |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Originales | 0,959 | 0,891 | 0,85 | 0,83 | 0,84 | 10 de 13 | 4 de 13 | 8 | 6 | 2 |
+| 30% más oscuras | - | - | 0,85 | 0,83 | 0,84 | 9 de 13 | 4 de 13 | 8 | 6 | 2 |
 
-Precisión, recall y las métricas de carrito usan confianza 0,25 e IoU 0,5. Medimos los carritos de dos formas. Un carrito tiene la cantidad correcta cuando el modelo detecta tantos productos como hay, sin importar la clase. Está bien clasificado cuando además cada producto se detecta con su clase correcta y no hay detecciones de más; es el criterio que importa para cobrar, porque un carrito con la cantidad correcta pero un producto confundido se cobraría mal.
+Precisión, recall y las métricas de carrito usan confianza 0,25 e IoU 0,5. Cada foto de test es un carrito. Tiene la cantidad correcta cuando el modelo detecta tantos productos como hay, sin importar la clase, y está bien clasificado cuando detecta cada producto con su clase y nada de más, que es lo que hace falta para cobrar bien. Una predicción de lata no se cobra: cuenta como aviso.
 
-El modelo detecta 36 de los 40 productos de test con su clase correcta. Siete carritos tienen la cantidad correcta, pero dos de ellos están mal clasificados (foto_43 y foto_55), así que solo 5 de los 11 se cobrarían bien. La pomarola Knorr es el producto con menor recall (0,56) y la pomarola Arcor el de menor precisión (0,69). La clase lata no tiene ejemplos en test. Los errores son:
+Test da algo más alto que validación (0,891 contra 0,864 de mAP50-95). Con 13 fotos en cada conjunto eso depende mucho de qué escenas tocaron en cada uno, así que no lo tomamos como que el modelo ande mejor con fotos nuevas.
 
-- Variantes parecidas: en foto_43 la pomarola Knorr se predice como Arcor (0,86) y en foto_55 La Tranquera como Taragüí (0,92).
-- Detecciones duplicadas: en foto_49 una segunda caja de arvejas (0,75), en foto_94 una caja de Arcor sobre la Knorr y una de garbanzos de baja confianza, y en foto_88 tres cajas de pomarola de más. Los carritos de 8 y 9 productos son los que más cajas de más reciben.
-- Oclusiones: en foto_84 la caja de La Tranquera, tapada en parte, no se detecta.
-- Lata vista desde arriba: en foto_88 la lata de arvejas se ve desde arriba y apenas asoma el borde de su etiqueta. La anotamos como arvejas, pero el modelo la predice como lata (0,95). Cuenta como error en las métricas, pero en una caja real generaría el aviso para dar vuelta la lata en lugar de cobrar un producto equivocado.
+El error más común es con la pomarola Knorr (recall 0,60): en foto_42, foto_82 y foto_94 sale como Arcor, en foto_41 como Taragüí y en foto_43 aparece una caja de Arcor de más sobre ella. Por eso Arcor tiene la peor precisión (0,64). Además, en foto_73 el queso mozzarella sale como 4 quesos, en foto_83 y foto_84 no detecta dos cajas de mate cocido tapadas por otros productos, y en foto_88 la lata de arvejas vista desde arriba sale como lata. Eso último cuenta como error, pero en la caja daría un aviso en vez de un cobro equivocado.
+
+Con las fotos oscurecidas el resultado casi no cambia. No sabemos cuánto se debe a las copias con filtro, porque no entrenamos el modelo sin ellas, y oscurecer una foto no es lo mismo que otra iluminación real.
 
 ## Tracking
 
-El video video_cinta.mp4 dura 12 segundos (354 cuadros de 464x832 a 30 cuadros por segundo) y muestra nueve productos que se desplazan de izquierda a derecha, superponiéndose entre sí. Acoplamos el modelo elegido al tracker BoT-SORT de Ultralytics y contamos cada ID una sola vez cuando el centro de su caja cruza una línea vertical en el centro del cuadro. La clase de cada ID es la más votada en todos sus cuadros. El video anotado está en video_tracking.mp4: muestra las cajas del modelo final con su ID y su clase, la línea de conteo y la cantidad de productos contados. El notebook lo genera en runs/tracking.mp4 al ejecutarse.
-
-Para no cobrar cajas que aparecen solo por un instante, exigimos que un ID se haya visto en al menos 10 cuadros, un tercio de segundo, antes de contarlo.
+El video video_cinta.mp4 dura 12 segundos (354 cuadros de 464x832 a 30 cuadros por segundo) y muestra nueve productos que pasan de izquierda a derecha, varios superpuestos. Usamos el modelo elegido con el tracker BoT-SORT de Ultralytics. Un ID se cobra una vez, cuando su centro cruza una línea vertical en el medio del cuadro y ya lleva al menos 10 cuadros visto. La clase es la más votada hasta ese momento. El video anotado está en video_tracking.mp4.
 
 | Productos en el video | Cobrados | Cobrados correctamente | IDs asignados |
 |---:|---:|---:|---:|
-| 9 | 12 | 8 | 33 |
+| 9 | 12 | 6 | 35 |
 
-- Correctos: Taragüí, La Tranquera, Nobleza Gaucha, arvejas, queso 4 quesos, queso mozzarella y parmesano y las dos pomarolas. Cada producto tiene un ID largo, de 93 a 154 cuadros, que lo sigue durante toda su pasada aunque se superponga con otros. El voto por mayoría corrigió dos casos: La Tranquera cruzó la línea en un cuadro en que se predecía como pomarola Knorr, y la Knorr vista de espaldas aparece en algunos cuadros como Taragüí, pero las dos tienen la clase correcta en la mayoría de sus cuadros.
-- Clase equivocada: la lata de garbanzos se cobró como arvejas (61 de 128 cuadros). Las dos latas son de la misma marca y tienen el mismo diseño, y en el video la de garbanzos pasa girada y con poca luz.
-- Cobros de más: tres cajas duplicadas sobre productos que ya tenían su ID, una donde se superponen Taragüí y La Tranquera, una sobre la lata de arvejas y otra sobre la pomarola Knorr. Cruzan la línea con 27, 15 y 24 cuadros, así que el mínimo de 10 cuadros no alcanza para descartarlas.
+- Bien: Taragüí, Nobleza Gaucha, los dos quesos y las dos pomarolas, cada uno con un ID largo (de 122 a 164 cuadros) durante toda la pasada.
+- Clase equivocada: La Tranquera se cobró como pomarola Knorr; la lata de arvejas, como queso mozzarella, porque entra cortada por el borde al lado de los quesos; y la lata de garbanzos, como arvejas. En esta última, contando todos sus cuadros gana garbanzos, pero al momento de cruzar la línea ganaba arvejas.
+- De más: dos cajas duplicadas, una sobre el 4 quesos y otra sobre la pomarola Arcor, y la lata de garbanzos, que perdió su ID por un rato y se cobró dos veces.
 
-Ningún producto se cobró dos veces por cambiar de ID: los cobros de más vienen de cajas duplicadas del detector. En el video ninguna lata se ve desde arriba, así que no aparece la clase lata. Además, el video está más oscuro que las fotos del dataset y los productos quedan cortados por los bordes del cuadro.
+Las latas son lo que peor anda en el video: pasan giradas, cortadas y con poca luz, y casi no tenemos fotos de latas así. El mínimo de 10 cuadros lo elegimos mirando este mismo video, así que el conteo es algo optimista.
 
 ## Conclusiones
 
-Transfer learning permite pasar de clases genéricas a reconocer la marca y la variante de cada producto con un dataset propio de 94 fotos. Para las latas vistas desde arriba, que la imagen no permite identificar, usamos una clase genérica lata en lugar de asignarles un producto; en una implementación real esa clase debería generar un aviso para dar vuelta la lata. Las decisiones que más mejoraron el modelo fueron qué capas congelar y cuánto entrenar: congelar solo el backbone mejoró mucho respecto de entrenar solo Detect, congelar solo sus primeras 8 capas mejoró todavía más, y entrenar esa configuración hasta 100 épocas llevó el mAP50-95 de validación de 0,741 a 0,820. Las tasas de 0,001 y 0,003 empataron, cosine annealing mejoró con el backbone congelado, y las rotaciones y el full fine-tuning desde COCO no mejoraron. En la segunda etapa, fijar las estadísticas de Batch Normalization redujo mucho la caída al descongelar toda la red, pero no superó a feature extraction.
+Con transfer learning y 94 fotos propias el modelo pasa de clases genéricas a reconocer la marca y la variante de cada producto. Lo que más mejoró fue entrenar el cuello además de Detect y usar cosine annealing. Cuántas capas congelar cambió poco, y el mejor resultado fue el fine-tuning en dos etapas con Batch Normalization fija; sin fijarla, el modelo empeora apenas se descongela la red.
 
-El modelo final alcanza un mAP50 de 0,930 y un mAP50-95 de 0,809 en test, con precisión de 0,80 y recall de 0,90. Siete de los 11 carritos tienen la cantidad correcta, pero solo 5 quedan además bien clasificados. En el video cobró 12 productos de 9, 8 de ellos correctos. Los errores que quedan son confusiones entre variantes parecidas y cajas duplicadas en las escenas con muchos productos. Como test tiene solo 11 imágenes y 40 objetos, cada error cambia mucho las métricas. Lo primero que mejoraríamos es el dataset, con más fotos de las variantes que se confunden, más escenas con productos superpuestos y fotos con la iluminación de la cinta; en el entrenamiento probaríamos combinar cosine annealing con la configuración final.
+En test el modelo da un mAP50 de 0,959 y un mAP50-95 de 0,891, pero solo 4 de los 13 carritos se cobrarían exactamente bien, sobre todo por la confusión entre las dos pomarolas. En el video cobró 12 productos de 9, 6 bien. Con validación y test de 13 fotos cada uno, estos números pueden cambiar bastante con otras fotos. Lo primero que haríamos es sacar más fotos: de las pomarolas, de latas en distintas posiciones, con otras luces y con productos arrugados o aplastados.

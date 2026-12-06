@@ -4,7 +4,7 @@ Integrantes: [completar]
 
 Dataset anotado: https://app.roboflow.com/agustins-workspace-m1naf/tp4-caja-autonoma-productos/4
 
-El código y los resultados están en tp4.ipynb, el dataset en formato YOLO en la carpeta dataset y el video de la cinta en video_cinta.mp4. El notebook se ejecutó en Google Colab con una GPU Tesla T4.
+El código y los resultados están en tp4.ipynb, el dataset en formato YOLO en la carpeta dataset, el video de la cinta en video_cinta.mp4 y el video anotado con el tracking en video_tracking.mp4. El notebook se ejecutó en Google Colab con una GPU Tesla T4.
 
 ## Dataset
 
@@ -77,7 +77,7 @@ El modelo detecta 36 de los 40 productos de test con su clase correcta. Siete ca
 
 ## Tracking
 
-El video video_cinta.mp4 dura 12 segundos (354 cuadros de 464x832 a 30 cuadros por segundo) y muestra nueve productos que se desplazan de izquierda a derecha, superponiéndose entre sí. Acoplamos el modelo elegido al tracker BoT-SORT de Ultralytics y contamos cada ID una sola vez cuando el centro de su caja cruza una línea vertical en el centro del cuadro. La clase de cada ID es la más votada en todos sus cuadros. El notebook genera el video anotado en runs/tracking.mp4.
+El video video_cinta.mp4 dura 12 segundos (354 cuadros de 464x832 a 30 cuadros por segundo) y muestra nueve productos que se desplazan de izquierda a derecha, superponiéndose entre sí. Acoplamos el modelo elegido al tracker BoT-SORT de Ultralytics y contamos cada ID una sola vez cuando el centro de su caja cruza una línea vertical en el centro del cuadro. La clase de cada ID es la más votada en todos sus cuadros. El video anotado está en video_tracking.mp4: muestra las cajas del modelo final con su ID y su clase, la línea de conteo y la cantidad de productos contados. El notebook lo genera en runs/tracking.mp4 al ejecutarse.
 
 Para no cobrar cajas que aparecen solo por un instante, exigimos que un ID se haya visto en al menos 10 cuadros, un tercio de segundo, antes de contarlo.
 

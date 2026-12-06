@@ -4,12 +4,12 @@ test: images/test
 
 names:
   0: mate_cocido_taragui
-  1: mate_cocido_taragui_vainilla
-  2: mate_cocido_nobleza_gaucha
-  3: mate_cocido_la_tranquera
-  4: arvejas_la_campagnola
-  5: garbanzos_la_campagnola
-  6: queso_finlandia_4_quesos
-  7: queso_finlandia_mozzarella_parmesano
-  8: pomarola_knorr
-  9: pomarola_arcor
+  1: mate_cocido_nobleza_gaucha
+  2: mate_cocido_la_tranquera
+  3: arvejas_la_campagnola
+  4: garbanzos_la_campagnola
+  5: queso_finlandia_4_quesos
+  6: queso_finlandia_mozzarella_parmesano
+  7: pomarola_knorr
+  8: pomarola_arcor
+  9: lata

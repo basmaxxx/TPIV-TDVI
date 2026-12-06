@@ -3,11 +3,13 @@ val: images/val
 test: images/test
 
 names:
-  0: quaker_avena_tradicional
-  1: pure_tomate_marolio
-  2: vino_omnium_cabernet
-  3: cerveza_imperial_golden
-  4: fideos_don_vicente_tirabuzon
-  5: pure_tomate_la_huerta
-  6: fideos_matarazzo_tirabuzon
-  7: cerveza_corona
+  0: mate_cocido_taragui
+  1: mate_cocido_taragui_vainilla
+  2: mate_cocido_nobleza_gaucha
+  3: mate_cocido_la_tranquera
+  4: arvejas_la_campagnola
+  5: garbanzos_la_campagnola
+  6: queso_finlandia_4_quesos
+  7: queso_finlandia_mozzarella_parmesano
+  8: pomarola_knorr
+  9: pomarola_arcor

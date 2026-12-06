@@ -14,7 +14,7 @@ Sacamos 94 fotos sobre una tela negra que hace de cinta: 40 de un producto solo 
 
 Muchas escenas son la misma combinación de productos reacomodada varias veces. Al principio las habíamos repartido entre los tres conjuntos, pero así test tenía fotos casi iguales a las de entrenamiento, así que dejamos cada serie entera en un solo conjunto. Las escenas grandes, de ocho o nueve productos, siempre tienen los mismos productos, así que esas sí quedan repartidas.
 
-Todas las fotos tienen la misma luz y el enunciado pide iluminación variable. Como no podíamos sacar más fotos, a cada foto de entrenamiento le hicimos una copia con un filtro de color: más oscura, más clara, más cálida o más fría. Las copias están en Roboflow y las genera el notebook. No tenemos productos arrugados ni aplastados, que también pedía el enunciado.
+Todas las fotos tienen la misma luz y el enunciado pide iluminación variable. Como no podíamos sacar más fotos, a cada foto de entrenamiento le hicimos una copia con un filtro de color: más oscura, más clara, más cálida o más fría. Las copias están en Roboflow y las genera el notebook.
 
 | Conjunto | Fotos | Cajas |
 |---|---:|---:|

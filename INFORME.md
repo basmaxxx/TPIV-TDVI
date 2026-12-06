@@ -1,6 +1,6 @@
 # TP4 - Caja autónoma de supermercado
 
-Integrantes: [completar]
+Integrantes: Alonso, Maia; Arrieta Franco; Basmagi, Agustin
 
 Dataset anotado: https://app.roboflow.com/agustins-workspace-m1naf/tp4-caja-autonoma-productos/5
 

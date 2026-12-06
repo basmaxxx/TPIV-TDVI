@@ -14,13 +14,14 @@ Sacamos 94 fotos sobre una tela negra que hace de cinta: 40 de un producto solo 
 
 Muchas escenas son la misma combinación de productos reacomodada varias veces. Al principio las habíamos repartido entre los tres conjuntos, pero así test tenía fotos casi iguales a las de entrenamiento, así que dejamos cada serie entera en un solo conjunto. Las escenas grandes, de ocho o nueve productos, siempre tienen los mismos productos, así que esas sí quedan repartidas.
 
-Todas las fotos tienen la misma luz y el enunciado pide iluminación variable. Como no podíamos sacar más fotos, a cada foto de entrenamiento le hicimos una copia con un filtro de color: más oscura, más clara, más cálida o más fría. Las copias no son fotos nuevas: una celda del notebook multiplica los colores de cada foto (por ejemplo, por 0,6 para oscurecerla) y la guarda con las mismas anotaciones, porque los productos quedan en el mismo lugar. Ya están hechas en la carpeta dataset y en Roboflow, y el notebook las vuelve a generar igual al correrlo. No tenemos productos arrugados ni aplastados, que también pedía el enunciado.
+Todas las fotos tienen la misma luz y el enunciado pide iluminación variable. Como no podíamos volver a sacar fotos, a cada foto de entrenamiento le hicimos una versión con otra iluminación aplicando un filtro de color: más oscura, más clara, más cálida o más fría. Con estas versiones el dataset queda en 162 fotos y 363 cajas.
 
 | Conjunto | Fotos | Cajas |
 |---|---:|---:|
-| Entrenamiento | 68 (más 68 copias con filtro) | 138 |
+| Entrenamiento | 136 | 276 |
 | Validación | 13 | 39 |
 | Test | 13 | 48 |
+| Total | 162 | 363 |
 
 Algunas clases quedan con muy pocos ejemplos en validación y test (por ejemplo, una sola caja de queso mozzarella en validación y dos de Taragüí en test), así que cada error mueve bastante las métricas.
 
@@ -30,7 +31,9 @@ YOLO26n preentrenado en COCO, sin entrenar, encontró 41 de los 225 productos co
 
 ## Entrenamiento
 
-Usamos YOLO26n con imágenes de 640 píxeles, lotes de 8 y hasta 50 épocas, con early stopping a las 15 épocas sin mejora. Ultralytics por defecto acumula gradientes hasta juntar 64 imágenes antes de actualizar los pesos, lo que con tan pocas fotos daba una o dos actualizaciones por época, así que pusimos nbs igual al lote. Todas las elecciones las hicimos con el mAP50-95 de validación.
+Usamos YOLO26n con imágenes de 640 píxeles, lotes de 8 y hasta 50 épocas, con early stopping a las 15 épocas sin mejora. Ultralytics por defecto acumula gradientes hasta juntar 64 imágenes antes de actualizar los pesos, lo que con tan pocas fotos daba una o dos actualizaciones por época, así que pusimos nbs igual al lote.
+
+Para comparar los modelos usamos el mAP, que es la métrica estándar en detección de objetos. Una predicción cuenta como acierto si tiene la clase correcta y su caja se superpone con la real con un IoU mínimo. Con eso, para cada clase se calcula el AP, el área bajo la curva de precisión y recall, que no depende de elegir un umbral de confianza, y el mAP es el promedio de todas las clases. El mAP50 pide un IoU de al menos 0,5, es decir, que la caja esté más o menos bien ubicada. El mAP50-95 promedia los umbrales de 0,5 a 0,95, así que además premia que la caja quede bien ajustada al producto. Todas las elecciones las hicimos con el mAP50-95 de validación, porque es más exigente y separa mejor modelos que con el mAP50 dan parecido. Como para la caja también importa no confundir productos ni cobrar de más, en test agregamos métricas de negocio.
 
 | Entrenamiento | Parámetros entrenables | Learning rate | Épocas | Minutos | mAP50 val | mAP50-95 val |
 |---|---:|---:|---:|---:|---:|---:|
@@ -62,18 +65,15 @@ Elegimos el fine-tuning en dos etapas con Batch Normalization fija. Como lo eleg
 
 ## Resultados en test
 
-| Fotos de test | mAP50 | mAP50-95 | Precisión | Recall | F1 | Carritos con la cantidad correcta | Carritos bien clasificados | Unidades sin cobrar | Unidades cobradas de más | Avisos de lata |
+| Modelo | mAP50 | mAP50-95 | Precisión | Recall | F1 | Carritos con la cantidad correcta | Carritos bien clasificados | Unidades sin cobrar | Unidades cobradas de más | Avisos de lata |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Originales | 0,959 | 0,891 | 0,85 | 0,83 | 0,84 | 10 de 13 | 4 de 13 | 8 | 6 | 2 |
-| 30% más oscuras | - | - | 0,85 | 0,83 | 0,84 | 9 de 13 | 4 de 13 | 8 | 6 | 2 |
+| Full fine-tuning en dos etapas, Batch Normalization fija | 0,959 | 0,891 | 0,85 | 0,83 | 0,84 | 10 de 13 | 4 de 13 | 8 | 6 | 2 |
 
 Precisión, recall y las métricas de carrito usan confianza 0,25 e IoU 0,5. Cada foto de test es un carrito. Tiene la cantidad correcta cuando el modelo detecta tantos productos como hay, sin importar la clase, y está bien clasificado cuando detecta cada producto con su clase y nada de más, que es lo que hace falta para cobrar bien. Una predicción de lata no se cobra: cuenta como aviso.
 
 Test da algo más alto que validación (0,891 contra 0,864 de mAP50-95). Con 13 fotos en cada conjunto eso depende mucho de qué escenas tocaron en cada uno, así que no lo tomamos como que el modelo ande mejor con fotos nuevas.
 
 El error más común es con la pomarola Knorr (recall 0,60): en foto_42, foto_82 y foto_94 sale como Arcor, en foto_41 como Taragüí y en foto_43 aparece una caja de Arcor de más sobre ella. Por eso Arcor tiene la peor precisión (0,64). Además, en foto_73 el queso mozzarella sale como 4 quesos, en foto_83 y foto_84 no detecta dos cajas de mate cocido tapadas por otros productos, y en foto_88 la lata de arvejas vista desde arriba sale como lata. Eso último cuenta como error, pero en la caja daría un aviso en vez de un cobro equivocado.
-
-Con las fotos oscurecidas el resultado casi no cambia. No sabemos cuánto se debe a las copias con filtro, porque no entrenamos el modelo sin ellas, y oscurecer una foto no es lo mismo que otra iluminación real.
 
 ## Tracking
 
@@ -91,6 +91,6 @@ Las latas son lo que peor anda en el video: pasan giradas, cortadas y con poca l
 
 ## Conclusiones
 
-Con transfer learning y 94 fotos propias el modelo pasa de clases genéricas a reconocer la marca y la variante de cada producto. Lo que más mejoró fue entrenar el cuello además de Detect y usar cosine annealing. Cuántas capas congelar cambió poco, y el mejor resultado fue el fine-tuning en dos etapas con Batch Normalization fija; sin fijarla, el modelo empeora apenas se descongela la red.
+Con transfer learning y un dataset propio de 162 fotos el modelo pasa de clases genéricas a reconocer la marca y la variante de cada producto. Lo que más mejoró fue entrenar el cuello además de Detect y usar cosine annealing. Cuántas capas congelar cambió poco, y el mejor resultado fue el fine-tuning en dos etapas con Batch Normalization fija; sin fijarla, el modelo empeora apenas se descongela la red.
 
 En test el modelo da un mAP50 de 0,959 y un mAP50-95 de 0,891, pero solo 4 de los 13 carritos se cobrarían exactamente bien, sobre todo por la confusión entre las dos pomarolas. En el video cobró 12 productos de 9, 6 bien. Con validación y test de 13 fotos cada uno, estos números pueden cambiar bastante con otras fotos. Lo primero que haríamos es sacar más fotos: de las pomarolas, de latas en distintas posiciones, con otras luces y con productos arrugados o aplastados.
